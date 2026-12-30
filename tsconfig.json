@@ -1,1 +1,2 @@
-{"compilerOptions":{"strict":true,"jsx":"react-jsx","target":"ES2023","module":"ESNext","moduleResolution":"bundler","allowImportingTsExtensions":true,"types":["node","vite/client"]},"include":["*.ts","*.tsx"]}
+{"compilerOptions":{"strict":true,"jsx":"react-jsx","target":"ES2023","module":"ESNext","moduleResolution":"bundler","allowImportingTsExtensions":true,"types":["node","vite/client"]},"include":["api/*.ts", "*.ts","*.tsx"]}
+

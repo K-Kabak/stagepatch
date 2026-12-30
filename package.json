@@ -1,7 +1,7 @@
 {
   "name": "stagepatch",
   "version": "1.0.0",
-  "description": "",
+  "description": "Offline stage plots and input lists",
   "main": "index.js",
   "scripts": {
     "test": "tsx --test *.test.ts",
@@ -14,7 +14,7 @@
   },
   "keywords": [],
   "author": "",
-  "license": "ISC",
+  "license": "MIT",
   "type": "module",
   "bugs": {
     "url": "https://github.com/K-Kabak/stagepatch/issues"
