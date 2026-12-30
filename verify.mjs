@@ -9,10 +9,10 @@ try {
   await page.goto(process.argv[2] || "http://127.0.0.1:3000/");
   await page.locator(".pin").first().waitFor();
   await page.screenshot({ path: "desktop.png", fullPage: true });
-  await page.locator("select").selectOption("2");
+  await page.locator("select:not(.type)").selectOption("2");
   await page.getByRole("alert").waitFor();
   assert(await page.getByText("Print", { exact: true }).isDisabled());
-  await page.locator("select").selectOption("1");
+  await page.locator("select:not(.type)").selectOption("1");
   await page.getByText("Add input").click();
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready;
@@ -30,3 +30,4 @@ try {
 } finally {
   await browser.close();
 }
+

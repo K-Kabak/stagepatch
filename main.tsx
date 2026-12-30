@@ -18,13 +18,28 @@ import "./style.css";
 
 const hosted = location.hostname === "k-kabak.github.io";
 const room = location.hash.slice(1);
+if (room && !/^[a-f0-9]{64}$/.test(room)) location.replace(location.pathname);
 const key = "stage-v1-" + room;
 const channel = new BroadcastChannel(key);
 let data: Item[] = JSON.parse(localStorage.getItem(key) || "null") ?? sample;
+let warning = "";
 let paused = false;
 let redraw = () => {};
 function save(next: Item[], broadcast = false) {
-  data = merge(data, next);
+  const merged = merge(data, next);
+  if (!broadcast)
+    for (const a of data) {
+      const winner = merged.find((b) => b.id === a.id);
+      if (
+        winner !== a &&
+        a.rev &&
+        JSON.stringify(a) !== JSON.stringify(winner)
+      ) {
+        checkpoint(a);
+        warning = "Remote edit replaced " + a.name + ". Review history.";
+      }
+    }
+  data = merged;
   try {
     localStorage.setItem(key, JSON.stringify(data));
   } catch {
@@ -37,12 +52,41 @@ channel.onmessage = (e) => {
   if (!paused) save(e.data);
 };
 function update(a: Item, change: Partial<Item>) {
+  const current = data.find((b) => b.id === a.id);
+  if (current && current.rev !== a.rev) {
+    checkpoint(a);
+    warning = "Source changed. Review history.";
+    redraw();
+    return;
+  }
+  if (current && change.x === undefined && change.y === undefined)
+    checkpoint(current);
   save(
     [{ ...a, ...change, rev: Math.max(...data.map((b) => b.rev)) + 1 }],
     true,
   );
 }
-const icons = [Mic, Guitar, Guitar, Drum, KeyboardMusic, Mic];
+
+import { gear, names, kind } from "./catalog.ts";
+import {
+  History,
+  ChevronRight,
+  LayoutGrid,
+  ListMusic,
+  Undo2,
+} from "lucide-react";
+const journal = key + "-history";
+const history: Item[] = JSON.parse(localStorage.getItem(journal) || "[]");
+function checkpoint(a: Item) {
+  history.unshift(a);
+  history.length = Math.min(80, history.length);
+  try {
+    localStorage.setItem(journal, JSON.stringify(history));
+  } catch {
+    warning = "History storage full";
+  }
+}
+
 function App() {
   const [, refresh] = useState(0);
   redraw = () => refresh((i) => i + 1);
@@ -72,7 +116,14 @@ function App() {
             signal: AbortSignal.timeout(6000),
           },
         );
-        if (!response.ok) throw Error();
+        if (!response.ok) {
+          setStatus(
+            response.status === 409
+              ? "Room full"
+              : "Sync error " + response.status,
+          );
+          return;
+        }
         const next = await response.json();
         if (!paused) {
           save(next);
@@ -88,14 +139,26 @@ function App() {
     const timer = setInterval(sync, 2000);
     return () => clearInterval(timer);
   }, []);
-  function add() {
+  const [library, show] = useState(false);
+  const [past, review] = useState(false);
+  function add(type = 8) {
+    show(false);
     const ch =
       Array.from({ length: 32 }, (_, i) => i + 1).find(
         (n) => !live.some((a) => a.ch === n),
       ) || 1;
     const id = crypto.randomUUID();
     update(
-      { id, ch, name: "Input " + ch, x: 50, y: 45, deleted: false, rev: 0 },
+      {
+        id,
+        ch,
+        kind: type,
+        name: type === 8 ? "Input " + ch : names[type],
+        x: 12 + ((data.length * 23) % 76),
+        y: 33 + ((data.length * 17) % 40),
+        deleted: false,
+        rev: 0,
+      },
       {},
     );
     select(id);
@@ -108,17 +171,21 @@ function App() {
           StagePatch
         </strong>
         <span>{paused ? "Paused" : status}</span>
-        <button
-          onClick={() => {
-            paused = !paused;
-            if (!paused)
-              save(JSON.parse(localStorage.getItem(key) || "[]"), true);
-            redraw();
-          }}
-        >
-          {paused ? <Radio /> : <CloudOff />}
-          {paused ? "Resume" : "Pause sync"}
-        </button>
+        {room && (
+          <>
+            <button
+              onClick={() => {
+                paused = !paused;
+                if (!paused)
+                  save(JSON.parse(localStorage.getItem(key) || "[]"), true);
+                redraw();
+              }}
+            >
+              {paused ? <Radio /> : <CloudOff />}
+              {paused ? "Resume" : "Pause sync"}
+            </button>
+          </>
+        )}
         {!hosted && (
           <button
             onClick={() => {
@@ -144,7 +211,6 @@ function App() {
         </button>
       </header>
       <main>
-        <small>STAGE PLOT / 01</small>
         <div className="bar">
           <input
             aria-label="Local show title"
@@ -158,12 +224,72 @@ function App() {
           <button
             className="primary"
             disabled={data.length >= 256}
-            onClick={add}
+            onClick={() => add()}
           >
             <Plus />
             Add input
           </button>
         </div>
+
+        <nav>
+          <button onClick={() => show(!library)}>
+            <LayoutGrid /> Equipment
+          </button>
+          <button onClick={() => review(!past)}>
+            <History />
+            History
+          </button>
+          <span>{live.length} / 32 inputs</span>
+        </nav>
+        {warning && (
+          <p>
+            {warning}
+            <button
+              onClick={() => {
+                review(true);
+                warning = "";
+                redraw();
+              }}
+            >
+              Review
+            </button>
+          </p>
+        )}
+        {past && (
+          <aside>
+            Restore local versions {history.length === 0 && " · No edits yet"}
+            {history.map((a, i) => (
+              <button
+                key={i}
+                onClick={() => {
+                  update(
+                    data.find((b) => b.id === a.id)!,
+                    { ...a },
+                  );
+                  select(a.id);
+                  review(false);
+                }}
+              >
+                <Undo2 />
+                {a.name} · CH {a.ch} · {a.x},{a.y} {a.deleted ? "deleted" : ""}
+              </button>
+            ))}
+          </aside>
+        )}
+        {library && (
+          <aside>
+            {gear.map((Icon, i) => (
+              <button
+                key={i}
+                disabled={data.length >= 256}
+                onClick={() => add(i)}
+              >
+                <Icon />
+                {names[i]}
+              </button>
+            ))}
+          </aside>
+        )}
         <div className="layout">
           <section>
             <div className="bar">
@@ -179,9 +305,9 @@ function App() {
               </div>
             </div>
             <div className="stage">
+              <small>UPSTAGE</small>
               {live.map((a) => {
-                const Icon =
-                  icons[sample.findIndex((b) => b.id === a.id)] || Mic;
+                const Icon = gear[kind(a)];
                 return (
                   <button
                     key={a.id}
@@ -197,6 +323,7 @@ function App() {
                     }}
                     onPointerDown={(e) => {
                       select(a.id);
+                      checkpoint(a);
                       e.currentTarget.setPointerCapture(e.pointerId);
                     }}
                     onPointerMove={(e) => {
@@ -241,7 +368,7 @@ function App() {
                 );
               })}
             </div>
-            <footer>—　 A U D I E N C E 　—</footer>
+            <footer>—　 AUDIENCE 　—</footer>
           </section>
           <section>
             <div className="bar">
@@ -264,20 +391,39 @@ function App() {
                 onClick={() => select(a.id)}
               >
                 <b>{String(a.ch).padStart(2, "0")}</b>
-                {a.name}
+                {(() => {
+                  const Icon = gear[kind(a)];
+                  return <Icon />;
+                })()}
+                <span>{a.name}</span>
+                <em>{names[kind(a)]}</em>
               </button>
             ))}
             {chosen && (
-              <article>
+              <article key={chosen.id}>
+                <label>
+                  Equipment
+                  <select
+                    className="type"
+                    value={kind(chosen)}
+                    onChange={(e) => update(chosen, { kind: +e.target.value })}
+                  >
+                    {names.map((n, i) => (
+                      <option value={i} key={i}>
+                        {n}
+                      </option>
+                    ))}
+                  </select>
+                </label>
                 <label>
                   Source
                   <input
                     maxLength={40}
-                    value={chosen.name}
-                    onChange={(e) => update(chosen, { name: e.target.value })}
-                    onBlur={() => {
-                      if (!chosen.name.trim())
-                        update(chosen, { name: "Untitled" });
+                    defaultValue={chosen.name}
+                    onBlur={(e) => {
+                      const name = e.target.value.trim() || "Untitled";
+                      if (name !== chosen.name) update(chosen, { name });
+                      e.target.value = name;
                     }}
                   />
                 </label>
@@ -308,3 +454,5 @@ function App() {
 }
 createRoot(document.getElementById("root")!).render(<App />);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js");
+
+import "./desk.css";
