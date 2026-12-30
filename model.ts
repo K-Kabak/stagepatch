@@ -54,6 +54,14 @@ export function valid(a: Item): boolean {
     typeof a.deleted === "boolean"
   );
 }
+// Pre-bank clients persisted stands and monitors with input numbers.
+export function readLegacy(a: Item): Item {
+  if (a?.kind === 7 && Number.isInteger(a.ch) && a.ch > 0 && a.ch <= 32)
+    return { ...a, ch: 0 };
+  if (a?.kind === 6 && Number.isInteger(a.ch) && a.ch > 16 && a.ch <= 32)
+    return { ...a, ch: a.ch - 16 };
+  return a;
+}
 export function merge(...sets: Item[][]) {
   const groups = new Map<string, Item[]>();
   for (const item of sets.flat()) {

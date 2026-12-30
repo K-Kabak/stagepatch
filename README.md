@@ -32,10 +32,18 @@ node verify.mjs
 
 ## Consistency and trust
 
-Each source has a stable ID and logical revision. Replicas keep the highest revision per source with a serialized tie break. Deletes leave tombstones. Independent assignments survive collisions. Concurrent edits to the same source can overwrite one another. Printing captures local state and does not certify server approval.
+Each source carries a sparse version vector. Replicas discard dominated versions and retain concurrent heads, including deletions. Resolve by choosing one entire source version. This joins all seen clocks and increments the local counter. Concurrent resolutions can conflict again. Legacy snapshots still use numeric revisions. Close old clients before collaboration. The protocol bounds a source at 128 actors and 16 alternatives. A fresh tab uses a new actor.
 
-The loopback server hashes bearer capabilities into SQLite keys. Every link holder can edit. No account recovery or revocation. Keep rooms private. Public hosting requires HTTPS, provisioning controls, rate limits and retention policies. The 256-record room cap includes deleted sources. Clearing site data removes local work.
+The loopback server hashes bearer capabilities into SQLite keys. The original room URL is a permanent owner credential. Keep it private. New 24h link rotates the single guest editor link. Revoke link stops future server exchanges. Cached copies remain accessible offline. Old shared owner links retain access. Keep rooms private. Public hosting requires HTTPS, provisioning controls, rate limits and retention policies. The 256-record room cap includes deleted sources. Clearing site data removes local work.
 
-The first server start creates the strict rooms table. Back up stage.db with the process stopped. GitHub Actions checks the build and HTTP tests. Vercel serves the UI and api/sync.ts independently. Production uses Supabase PostgreSQL with row-level security and a restricted RPC. Apply migration.sql once to an empty project and configure DB_PUBLIC_KEY with its publishable key. Update the project hostname in api/sync.ts for another deployment. Each request reads the current version and retries stale writes. A later poll retries outstanding edits. Free projects may pause during inactivity. Run node rooms.mjs https://stagepatch-one.vercel.app/ to test collaboration across independent contexts.
+The first server start creates the strict rooms table. Back up stage.db with the process stopped. GitHub Actions checks the build and HTTP tests. Vercel serves the UI and api/sync.ts independently. Production uses Supabase PostgreSQL with row-level security and a restricted RPC. Apply migration.sql followed by invitations.sql once to an empty project and configure DB_PUBLIC_KEY with its publishable key. Update the project hostname in api/sync.ts for another deployment. Each request reads the current version and retries stale writes. A later poll retries outstanding edits. Free projects may pause during inactivity. Run node rooms.mjs https://stagepatch-one.vercel.app/ to test collaboration across independent contexts.
 
 Use Equipment to place a source, then edit its channel and type in the inspector. History restores up to 80 local snapshots, including displaced edits. Restoring sends another edit. Older clients may drop equipment types. Run node views.mjs against a running local build for viewport checks.
+
+## Production workflow
+
+Projects & rider creates independent browser-local workspaces. Duplicate to start a new room without tombstones. Titles and notes stay on the device. Use Print and Save as PDF for a plot plus input, output and hardware tables. Resolve conflicting versions and duplicate patches first. A printed sheet reflects local state.
+
+Each stage symbol represents one connection or an unpatched stand. Create separate sources for individual drum microphones or stereo legs. Inputs 01–32 and outputs O01–O16 use independent banks. Legacy monitor channels 17–32 map to outputs 1–16 by subtracting 16. Stands become unpatched. Review the output sheet before sharing.
+
+Run node branch.mjs with the test server URL to simulate competing edits and guest revocation. This creates a disposable room. Never paste a real owner link into logs.

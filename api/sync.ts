@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { merge, valid, type Item } from "../model.ts";
+import { readLegacy, merge, valid, type Item } from "../model.ts";
 export default async function handler(
   req: IncomingMessage & { body: unknown },
   res: ServerResponse,
@@ -54,7 +54,10 @@ export default async function handler(
       if (!response.ok) throw Error();
       const result = await response.json();
       if (!result && guest) throw new Error("expired");
-      const { version, items } = result;
+      const { version } = result;
+      const items = Array.isArray(result.items)
+        ? result.items.map(readLegacy)
+        : null;
       if (!Array.isArray(items) || !items.every(valid)) throw Error();
       return { version, items: items };
     };

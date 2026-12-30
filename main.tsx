@@ -18,7 +18,14 @@ import {
   Trash2,
   Share2,
 } from "lucide-react";
-import { sample, valid, merge, conflicts, type Item } from "./model.ts";
+import {
+  readLegacy,
+  sample,
+  valid,
+  merge,
+  conflicts,
+  type Item,
+} from "./model.ts";
 import "./style.css";
 
 const hosted = location.hostname === "k-kabak.github.io";
@@ -54,12 +61,13 @@ function persistDraft(item: Item, name: string) {
 }
 let data: Item[] =
   JSON.parse(localStorage.getItem(key) || "null") ?? (guest ? [] : sample);
+data = data.map(readLegacy);
 let warning = "";
 let paused = false;
 let redraw = () => {};
 function save(next: Item[], broadcast = false) {
   const stored = JSON.parse(localStorage.getItem(key) || "[]");
-  const merged = merge(data, next, ...(paused ? [] : [stored]));
+  const merged = merge(data, next, ...(paused ? [] : [stored.map(readLegacy)]));
   for (const [id, draft] of drafts) {
     const before = data.find((a) => a.id === id);
     const after = merged.find((a) => a.id === id);
@@ -95,7 +103,7 @@ function update(a: Item, change: Partial<Item>, resolve = false) {
   }
   if (current && change.x === undefined && change.y === undefined)
     checkpoint(current);
-  const next = commit(a, change, actor);
+  const next = readLegacy(commit(a, change, actor));
   if (!valid(next)) {
     warning = "Invalid change or room version limit";
     redraw();

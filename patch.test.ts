@@ -26,3 +26,11 @@ test("outputs have separate limits and patch collisions", () => {
   assert(valid({ ...wedge, kind: 7, ch: 0 }));
   assert(!valid({ ...wedge, kind: 8, ch: 0 }));
 });
+
+import { readLegacy } from "./model.ts";
+test("read legacy monitor and stand without changing original snapshot", () => {
+  const old = { ...sample[0], kind: 6, ch: 32 };
+  assert.equal(readLegacy(old).ch, 16);
+  assert.equal(old.ch, 32);
+  assert.equal(readLegacy({ ...old, kind: 7 }).ch, 0);
+});
