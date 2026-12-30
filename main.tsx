@@ -61,12 +61,17 @@ function App() {
       if (paused || busy || hosted || !room) return;
       busy = true;
       try {
-        const response = await fetch("./sync", {
-          method: "POST",
-          headers: { Authorization: "Bearer " + room },
-          body: JSON.stringify(data),
-          signal: AbortSignal.timeout(6000),
-        });
+        const response = await fetch(
+          location.hostname === "127.0.0.1" || location.hostname === "localhost"
+            ? "./sync"
+            : "./api/sync",
+          {
+            method: "POST",
+            headers: { Authorization: "Bearer " + room },
+            body: JSON.stringify(data),
+            signal: AbortSignal.timeout(6000),
+          },
+        );
         if (!response.ok) throw Error();
         const next = await response.json();
         if (!paused) {
