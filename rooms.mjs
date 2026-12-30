@@ -17,16 +17,16 @@ try {
   const a = await open();
   const b = await open();
   await b.context().setOffline(true);
-  await b.locator("select").selectOption("9");
+  await b.locator("select:not(.type)").selectOption("9");
   await a.locator(".row").nth(1).click();
-  await a.locator("select").selectOption("9");
+  await a.locator("select:not(.type)").selectOption("9");
   await a
     .getByText("Offline", { exact: true })
     .waitFor({ timeout: 3000 })
     .catch(() => {});
   await b.context().setOffline(false);
   for (const page of [a, b]) await page.getByRole("alert").waitFor();
-  await b.locator("select").selectOption("8");
+  await b.locator("select:not(.type)").selectOption("8");
   await a.getByRole("alert").waitFor({ state: "hidden" });
   const c = await open();
   assert.deepEqual(await c.locator(".row b").allTextContents(), [
@@ -41,3 +41,4 @@ try {
 } finally {
   await browser.close();
 }
+

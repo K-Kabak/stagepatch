@@ -15,14 +15,14 @@ export default async function handler(
     if (!Array.isArray(input) || input.length > 256 || !input.every(valid))
       return res.writeHead(400).end();
     const clean = (items: Item[]) =>
-      items.map(({ id, name, x, y, ch, rev, deleted }) => ({
+      items.map(({ id, name, x, y, ch, rev, deleted, kind }) => ({
         id,
         name,
         x,
         y,
         ch,
         rev,
-        deleted,
+        deleted, ...(kind===undefined?{}:{kind}),
       }));
     const exchange = async (expected: number, payload: Item[]) => {
       const response = await fetch(

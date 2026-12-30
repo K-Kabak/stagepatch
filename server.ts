@@ -50,14 +50,14 @@ export function app(path: string) {
       const row = read.get(key);
       const items = merge(
         row ? JSON.parse(String(row.data)) : [],
-        incoming.map(({ id, name, x, y, ch, rev, deleted }: Item) => ({
+        incoming.map(({ id, name, x, y, ch, rev, deleted, kind }: Item) => ({
           id,
           name,
           x,
           y,
           ch,
           rev,
-          deleted,
+          deleted, ...(kind===undefined?{}:{kind}),
         })),
       );
       if (items.length > 256) return res.writeHead(409).end();
