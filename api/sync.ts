@@ -22,7 +22,8 @@ export default async function handler(
         y,
         ch,
         rev,
-        deleted, ...(kind===undefined?{}:{kind}),
+        deleted,
+        ...(kind === undefined ? {} : { kind }),
       }));
     const exchange = async (expected: number, payload: Item[]) => {
       const response = await fetch(

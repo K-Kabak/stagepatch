@@ -57,7 +57,8 @@ export function app(path: string) {
           y,
           ch,
           rev,
-          deleted, ...(kind===undefined?{}:{kind}),
+          deleted,
+          ...(kind === undefined ? {} : { kind }),
         })),
       );
       if (items.length > 256) return res.writeHead(409).end();

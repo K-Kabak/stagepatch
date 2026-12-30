@@ -1,5 +1,6 @@
 export type Item = {
-  kind?:number; id: string;
+  kind?: number;
+  id: string;
   name: string;
   x: number;
   y: number;
@@ -9,7 +10,9 @@ export type Item = {
 };
 export function valid(a: Item) {
   return (
-    !!a && (a.kind===undefined || Number.isInteger(a.kind)&&a.kind>=0&&a.kind<=8) &&
+    !!a &&
+    (a.kind === undefined ||
+      (Number.isInteger(a.kind) && a.kind >= 0 && a.kind <= 8)) &&
     typeof a.id === "string" &&
     /^[a-z0-9-]{1,40}$/.test(a.id) &&
     typeof a.name === "string" &&
