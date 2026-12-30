@@ -1,9 +1,6 @@
-# Delivery
-
-- [x] Scope one desk and 32 channels after portfolio review.
-- [x] Ship React plot, local persistence, channel conflicts and print.
-- [x] Replace planned operation log with bounded per-source snapshots. SQLite for loopback, PostgreSQL CAS for Vercel.
-- [x] Validate production room recovery across isolated Chromium contexts and a fresh reader. Verify unauthenticated request rejection.
-- [ ] Follow up on queued GitHub Actions. Add invitation revocation and same-source conflict history before wider rollout.
-
-Run node rooms.mjs with the production URL after releases. Each check creates one persistent test room.
+# Production desk
+Audit: one file owns rendering, storage and polling. Equal revisions silently discard work. Room URLs grant indefinite access. Generic pins hide source types. Input list lacks equipment, print context and visible recovery.
+1. Preserve replaced local edits, expose recovery, distinguish server failures.
+2. Build equipment picker, patch inspector, stage grid and print sheet.
+3. Exercise desktop, laptop, mobile, offline and room tests. Review deployment.
+Single developer estimates from baseline: portfolio 2–4 weeks including concurrency hardening and field feedback, advanced 8–12 weeks including shared metadata and versioned riders, commercial 5–9 months including identity, operations and support. Keep snapshots until field-level editing warrants a protocol migration.
