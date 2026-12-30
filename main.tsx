@@ -1,4 +1,6 @@
-import {free,bus,label} from './patch.ts'
+import { commit, versions } from "./versions.ts";
+const actor = crypto.randomUUID().replaceAll("-", "");
+import { free, bus, label } from "./patch.ts";
 import { createRoot } from "react-dom/client";
 import { useState, useEffect } from "react";
 import {
@@ -14,32 +16,25 @@ import {
   Trash2,
   Share2,
 } from "lucide-react";
-import { sample, merge, conflicts, type Item } from "./model.ts";
+import { sample, valid, merge, conflicts, type Item } from "./model.ts";
 import "./style.css";
 
 const hosted = location.hostname === "k-kabak.github.io";
 const room = location.hash.slice(1);
-if (room && !/^[a-f0-9]{64}$/.test(room)) location.replace(location.pathname);
+if (room && !/^i?[a-f0-9]{64}$/.test(room)) location.replace(location.pathname);
+const guest = room.startsWith("i");
+const endpoint = ["127.0.0.1", "localhost"].includes(location.hostname)
+  ? "./sync"
+  : "./api/sync";
 const key = "stage-v1-" + room;
 const channel = new BroadcastChannel(key);
-let data: Item[] = JSON.parse(localStorage.getItem(key) || "null") ?? sample;
+let data: Item[] =
+  JSON.parse(localStorage.getItem(key) || "null") ?? (guest ? [] : sample);
 let warning = "";
 let paused = false;
 let redraw = () => {};
 function save(next: Item[], broadcast = false) {
   const merged = merge(data, next);
-  if (!broadcast)
-    for (const a of data) {
-      const winner = merged.find((b) => b.id === a.id);
-      if (
-        winner !== a &&
-        a.rev &&
-        JSON.stringify(a) !== JSON.stringify(winner)
-      ) {
-        checkpoint(a);
-        warning = "Remote edit replaced " + a.name + ". Review history.";
-      }
-    }
   data = merged;
   try {
     localStorage.setItem(key, JSON.stringify(data));
@@ -52,20 +47,39 @@ function save(next: Item[], broadcast = false) {
 channel.onmessage = (e) => {
   if (!paused) save(e.data);
 };
-function update(a: Item, change: Partial<Item>) {
+function update(a: Item, change: Partial<Item>, resolve = false) {
   const current = data.find((b) => b.id === a.id);
-  if (current && current.rev !== a.rev) {
-    checkpoint(a);
+  if (
+    current &&
+    (JSON.stringify(current) !== JSON.stringify(a) ||
+      (current.alternatives && !resolve))
+  ) {
+    checkpoint({ ...a, ...change });
     warning = "Source changed. Review history.";
     redraw();
     return;
   }
   if (current && change.x === undefined && change.y === undefined)
     checkpoint(current);
-  save(
-    [{ ...a, ...change, rev: Math.max(...data.map((b) => b.rev)) + 1 }],
-    true,
+  const next = commit(a, change, actor);
+  if (!valid(next)) {
+    warning = "Invalid change or room version limit";
+    redraw();
+    return;
+  }
+  const others = data.filter(
+    (b) => b.id !== a.id && !b.deleted && bus(b.kind) === bus(next.kind),
   );
+  if (
+    !next.deleted &&
+    next.ch &&
+    others.length >= (bus(next.kind) === "In" ? 32 : 16)
+  ) {
+    warning = "Patch bank full";
+    redraw();
+    return;
+  }
+  save([next], true);
 }
 
 import { gear, names, kind } from "./catalog.ts";
@@ -99,6 +113,7 @@ function App() {
   const [scale, zoom] = useState(1);
   const live = data.filter((a) => !a.deleted);
   const bad = conflicts(data);
+  const forks = data.filter((a) => a.alternatives);
   const chosen = live.find((a) => a.id === id);
   useEffect(() => {
     let busy = false;
@@ -106,27 +121,25 @@ function App() {
       if (paused || busy || hosted || !room) return;
       busy = true;
       try {
-        const response = await fetch(
-          location.hostname === "127.0.0.1" || location.hostname === "localhost"
-            ? "./sync"
-            : "./api/sync",
-          {
-            method: "POST",
-            headers: { Authorization: "Bearer " + room },
-            body: JSON.stringify(data),
-            signal: AbortSignal.timeout(6000),
-          },
-        );
+        const response = await fetch(endpoint, {
+          method: "POST",
+          headers: { Authorization: "Bearer " + room },
+          body: JSON.stringify(data),
+          signal: AbortSignal.timeout(6000),
+        });
         if (!response.ok) {
           setStatus(
-            response.status === 409
-              ? "Room full"
-              : "Sync error " + response.status,
+            response.status === 403
+              ? "Access ended"
+              : response.status === 409
+                ? "Room full"
+                : "Sync error " + response.status,
           );
           return;
         }
         const next = await response.json();
         if (!paused) {
+          if (!Array.isArray(next) || !next.every(valid)) throw Error();
           save(next);
           setStatus("Connected");
         }
@@ -140,11 +153,33 @@ function App() {
     const timer = setInterval(sync, 2000);
     return () => clearInterval(timer);
   }, []);
+  const [invite, setInvite] = useState("");
+  async function manage(action: string) {
+    try {
+      const r = await fetch(endpoint, {
+        method: "POST",
+        headers: { Authorization: "Bearer " + room },
+        body: JSON.stringify({ action }),
+      });
+      if (!r.ok) throw Error();
+      const { ticket } = await r.json();
+      setInvite(
+        ticket ? location.origin + location.pathname + "#" + ticket : "",
+      );
+      warning = ticket
+        ? "New link ready. Previous guest link revoked."
+        : "Guest access revoked.";
+    } catch {
+      warning = "Could not change guest access. Check connection.";
+    }
+    redraw();
+  }
   const [library, show] = useState(false);
   const [past, review] = useState(false);
   function add(type = 8) {
     show(false);
-    const ch=free(live,type);if(ch===null||data.length>=256)return;
+    const ch = free(live, type);
+    if (ch === null || data.length >= 256) return;
     const id = crypto.randomUUID();
     update(
       {
@@ -184,7 +219,7 @@ function App() {
             </button>
           </>
         )}
-        {!hosted && (
+        {!hosted && !guest && (
           <button
             onClick={() => {
               if (!room) {
@@ -195,20 +230,44 @@ function App() {
                   "stage-v1-" + location.hash.slice(1),
                   JSON.stringify(data),
                 );
+                localStorage.setItem(
+                  "stage-v1-" + location.hash.slice(1) + "title",
+                  title,
+                );
                 location.reload();
-              } else prompt("Anyone with this link can edit", location.href);
+              } else manage("invite");
             }}
           >
             <Share2 />
-            {room ? "Invite" : "Create room"}
+            {room ? "New 24h link" : "Create room"}
           </button>
         )}
-        <button disabled={!!bad.length} onClick={() => window.print()}>
+        <button
+          disabled={!!bad.length || !!forks.length}
+          onClick={() => window.print()}
+        >
           <Printer />
           Print
         </button>
+        {room && !guest && (
+          <button onClick={() => manage("revoke")}>Revoke link</button>
+        )}
       </header>
       <main>
+        {invite && (
+          <aside>
+            Anyone with this link can edit for 24 hours.{" "}
+            <input
+              aria-label="Guest URL"
+              readOnly
+              value={invite}
+              onFocus={(e) => e.target.select()}
+            />
+            <button onClick={() => navigator.clipboard.writeText(invite)}>
+              Copy
+            </button>
+          </aside>
+        )}
         <div className="bar">
           <input
             aria-label="Local show title"
@@ -221,7 +280,7 @@ function App() {
           />
           <button
             className="primary"
-            disabled={data.length >= 256||free(live,8)===null}
+            disabled={data.length >= 256 || free(live, 8) === null}
             onClick={() => add()}
           >
             <Plus />
@@ -237,8 +296,22 @@ function App() {
             <History />
             History
           </button>
-          <span>{live.filter(a=>bus(a.kind)==="In").length} / 32 inputs · {live.filter(a=>bus(a.kind)==="Out").length} / 16 outputs</span>
+          <span>
+            {live.filter((a) => bus(a.kind) === "In").length} / 32 inputs ·{" "}
+            {live.filter((a) => bus(a.kind) === "Out").length} / 16 outputs
+          </span>
         </nav>
+        {forks.map((item) => (
+          <aside key={item.id} role="alert">
+            Concurrent edits · Choose one version before printing
+            {versions(item).map((v, i) => (
+              <button key={i} onClick={() => update(item, v, true)}>
+                {v.deleted ? "Delete" : "Keep"} {v.name} · {names[kind(v)]} ·{" "}
+                {label(v)} · {v.x},{v.y}
+              </button>
+            ))}
+          </aside>
+        ))}
         {warning && (
           <p>
             {warning}
@@ -279,7 +352,7 @@ function App() {
             {gear.map((Icon, i) => (
               <button
                 key={i}
-                disabled={data.length >= 256||free(live,i)===null}
+                disabled={data.length >= 256 || free(live, i) === null}
                 onClick={() => add(i)}
               >
                 <Icon />
@@ -321,6 +394,7 @@ function App() {
                     }}
                     onPointerDown={(e) => {
                       select(a.id);
+                      if (a.alternatives) return;
                       checkpoint(a);
                       e.currentTarget.setPointerCapture(e.pointerId);
                     }}
@@ -397,17 +471,29 @@ function App() {
                 <em>{names[kind(a)]}</em>
               </button>
             ))}
-            {chosen && (
-              <article key={chosen.id+chosen.name}>
+            {chosen && !chosen.alternatives && (
+              <article key={chosen.id + chosen.name}>
                 <label>
                   Equipment
                   <select
                     className="type"
                     value={kind(chosen)}
-                    onChange={(e) => update(chosen, { kind: +e.target.value,ch:bus(chosen.kind)===bus(+e.target.value)?chosen.ch:free(live,+e.target.value,chosen.id)! })}
+                    onChange={(e) =>
+                      update(chosen, {
+                        kind: +e.target.value,
+                        ch:
+                          bus(chosen.kind) === bus(+e.target.value)
+                            ? chosen.ch
+                            : free(live, +e.target.value, chosen.id)!,
+                      })
+                    }
                   >
                     {names.map((n, i) => (
-                      <option disabled={free(live,i,chosen.id)===null} value={i} key={i}>
+                      <option
+                        disabled={free(live, i, chosen.id) === null}
+                        value={i}
+                        key={i}
+                      >
                         {n}
                       </option>
                     ))}
@@ -428,12 +514,22 @@ function App() {
                 <label>
                   Channel
                   <select
-                    disabled={!chosen.ch} value={chosen.ch}
+                    disabled={!chosen.ch}
+                    value={chosen.ch}
                     onChange={(e) => update(chosen, { ch: +e.target.value })}
                   >
-                    {!chosen.ch?<option value={0}>—</option>:Array.from({ length: bus(chosen.kind)==="Out"?16:32 }, (_, i) => (
-                      <option value={i+1} key={i}>{i + 1}</option>
-                    ))}
+                    {!chosen.ch ? (
+                      <option value={0}>—</option>
+                    ) : (
+                      Array.from(
+                        { length: bus(chosen.kind) === "Out" ? 16 : 32 },
+                        (_, i) => (
+                          <option value={i + 1} key={i}>
+                            {i + 1}
+                          </option>
+                        ),
+                      )
+                    )}
                   </select>
                 </label>
                 <button

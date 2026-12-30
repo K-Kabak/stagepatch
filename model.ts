@@ -1,5 +1,8 @@
-import {bus} from './patch.ts'
+import { heads, type Clock } from "./versions.ts";
+import { bus } from "./patch.ts";
 export type Item = {
+  clock?: Clock;
+  alternatives?: Item[];
   kind?: number;
   id: string;
   name: string;
@@ -9,9 +12,28 @@ export type Item = {
   rev: number;
   deleted: boolean;
 };
-export function valid(a: Item) {
+export function valid(a: Item): boolean {
   return (
     !!a &&
+    (a.clock === undefined ||
+      (!!a.clock &&
+        typeof a.clock === "object" &&
+        !Array.isArray(a.clock) &&
+        Object.keys(a.clock).length > 0 &&
+        Object.keys(a.clock).length <= 128 &&
+        Object.entries(a.clock).every(
+          ([k, n]) =>
+            /^[a-f0-9]{32}$/.test(k) &&
+            Number.isSafeInteger(n) &&
+            n > 0 &&
+            n <= a.rev,
+        ))) &&
+    (a.alternatives === undefined ||
+      (Array.isArray(a.alternatives) &&
+        a.alternatives.length <= 16 &&
+        a.alternatives.every(
+          (b) => b && b.id === a.id && b.alternatives === undefined && valid(b),
+        ))) &&
     (a.kind === undefined ||
       (Number.isInteger(a.kind) && a.kind >= 0 && a.kind <= 10)) &&
     typeof a.id === "string" &&
@@ -24,30 +46,36 @@ export function valid(a: Item) {
     a.x <= 100 &&
     a.y >= 0 &&
     a.y <= 100 &&
-    (bus(a.kind)==="Stage"?a.ch===0:a.ch>=1&&a.ch<=(bus(a.kind)==="Out"?16:32)) &&
+    (bus(a.kind) === "Stage"
+      ? a.ch === 0
+      : a.ch >= 1 && a.ch <= (bus(a.kind) === "Out" ? 16 : 32)) &&
     a.rev >= 0 &&
     a.rev < 1e12 &&
     typeof a.deleted === "boolean"
   );
 }
 export function merge(...sets: Item[][]) {
-  const map = new Map<string, Item>();
-  for (const a of sets.flat()) {
-    const b = map.get(a.id);
-    if (
-      !b ||
-      a.rev > b.rev ||
-      (a.rev === b.rev && JSON.stringify(a) > JSON.stringify(b))
-    )
-      map.set(a.id, a);
+  const groups = new Map<string, Item[]>();
+  for (const item of sets.flat()) {
+    const list = groups.get(item.id) ?? [];
+    list.push(item);
+    groups.set(item.id, list);
   }
-  return [...map.values()].sort(
-    (a, b) => a.ch - b.ch || a.id.localeCompare(b.id),
-  );
+  return [...groups.values()]
+    .map(heads)
+    .sort((a, b) => a.ch - b.ch || a.id.localeCompare(b.id));
 }
 export function conflicts(list: Item[]) {
   const live = list.filter((a) => !a.deleted);
-  return live.filter((a) => live.some((b) => a.id !== b.id && a.ch!==0 && bus(a.kind)===bus(b.kind)&&a.ch===b.ch));
+  return live.filter((a) =>
+    live.some(
+      (b) =>
+        a.id !== b.id &&
+        a.ch !== 0 &&
+        bus(a.kind) === bus(b.kind) &&
+        a.ch === b.ch,
+    ),
+  );
 }
 export const sample = [
   "Lead vocal",
