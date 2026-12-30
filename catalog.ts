@@ -19,6 +19,8 @@ export const gear = [
   Speaker,
   Mic,
   AudioWaveform,
+  Speaker,
+  Speaker,
 ];
 export const names = [
   "Vocal mic",
@@ -30,6 +32,8 @@ export const names = [
   "Monitor",
   "Mic stand",
   "Line input",
+  "Main output",
+  "IEM send",
 ];
 export function kind(a: Item) {
   return (

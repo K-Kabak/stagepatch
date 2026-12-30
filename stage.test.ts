@@ -36,4 +36,10 @@ test("room isolation and validation", async (t) => {
   assert.equal((await post(key, sample)).status, 200);
   assert.deepEqual(await (await post("b".repeat(64), [])).json(), []);
   assert.equal((await (await post(key, [])).json()).length, 6);
+  const { ticket } = await (await post(key, { action: "invite" })).json();
+  assert.equal((await post(ticket, [])).status, 200);
+  assert.equal((await post(ticket, { action: "invite" })).status, 403);
+  await post(key, { action: "revoke" });
+  assert.equal((await post(ticket, [])).status, 403);
+  assert.equal((await post(key, [])).status, 200);
 });

@@ -19,3 +19,5 @@ jobs:
           curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:3000/
           node verify.mjs
           node rooms.mjs http://127.0.0.1:3000/
+          node branch.mjs http://127.0.0.1:3000/
+          node views.mjs http://127.0.0.1:3000/
