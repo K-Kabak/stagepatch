@@ -25,3 +25,13 @@ test("concurrent resolutions are visible again", () => {
   assert.equal(versions(again).length, 2);
   assert(!valid({ ...again, alternatives: [sample[0]] }));
 });
+test("JSONB property order is irrelevant on replay", () => {
+  const row = commit(sample[0], { ch: 12 }, a);
+  const reordered = Object.fromEntries(
+    Object.entries(row).reverse(),
+  ) as typeof row;
+  assert.equal(
+    JSON.stringify(merge([row])),
+    JSON.stringify(merge([reordered])),
+  );
+});

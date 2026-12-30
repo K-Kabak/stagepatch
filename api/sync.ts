@@ -59,7 +59,7 @@ export default async function handler(
         ? result.items.map(readLegacy)
         : null;
       if (!Array.isArray(items) || !items.every(valid)) throw Error();
-      return { version, items: items };
+      return { version, items: items.map((item: Item) => merge([item])[0]) };
     };
     let state = await exchange(-1, []);
     for (let attempt = 0; attempt < 4; attempt++) {
