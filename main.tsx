@@ -1,3 +1,4 @@
+import {free,bus,label} from './patch.ts'
 import { createRoot } from "react-dom/client";
 import { useState, useEffect } from "react";
 import {
@@ -143,10 +144,7 @@ function App() {
   const [past, review] = useState(false);
   function add(type = 8) {
     show(false);
-    const ch =
-      Array.from({ length: 32 }, (_, i) => i + 1).find(
-        (n) => !live.some((a) => a.ch === n),
-      ) || 1;
+    const ch=free(live,type);if(ch===null||data.length>=256)return;
     const id = crypto.randomUUID();
     update(
       {
@@ -223,7 +221,7 @@ function App() {
           />
           <button
             className="primary"
-            disabled={data.length >= 256}
+            disabled={data.length >= 256||free(live,8)===null}
             onClick={() => add()}
           >
             <Plus />
@@ -239,7 +237,7 @@ function App() {
             <History />
             History
           </button>
-          <span>{live.length} / 32 inputs</span>
+          <span>{live.filter(a=>bus(a.kind)==="In").length} / 32 inputs · {live.filter(a=>bus(a.kind)==="Out").length} / 16 outputs</span>
         </nav>
         {warning && (
           <p>
@@ -281,7 +279,7 @@ function App() {
             {gear.map((Icon, i) => (
               <button
                 key={i}
-                disabled={data.length >= 256}
+                disabled={data.length >= 256||free(live,i)===null}
                 onClick={() => add(i)}
               >
                 <Icon />
@@ -362,7 +360,7 @@ function App() {
                     onClick={() => select(a.id)}
                   >
                     <Icon />
-                    <b>{a.ch}</b>
+                    <b>{label(a)}</b>
                     <label>{a.name}</label>
                   </button>
                 );
@@ -372,7 +370,7 @@ function App() {
           </section>
           <section>
             <div className="bar">
-              Input list <small>{live.length} SOURCES</small>
+              Patch list <small>{live.length} SOURCES</small>
             </div>
             {bad.length > 0 && (
               <p role="alert">
@@ -390,7 +388,7 @@ function App() {
                 }
                 onClick={() => select(a.id)}
               >
-                <b>{String(a.ch).padStart(2, "0")}</b>
+                <b>{label(a)}</b>
                 {(() => {
                   const Icon = gear[kind(a)];
                   return <Icon />;
@@ -400,16 +398,16 @@ function App() {
               </button>
             ))}
             {chosen && (
-              <article key={chosen.id}>
+              <article key={chosen.id+chosen.name}>
                 <label>
                   Equipment
                   <select
                     className="type"
                     value={kind(chosen)}
-                    onChange={(e) => update(chosen, { kind: +e.target.value })}
+                    onChange={(e) => update(chosen, { kind: +e.target.value,ch:bus(chosen.kind)===bus(+e.target.value)?chosen.ch:free(live,+e.target.value,chosen.id)! })}
                   >
                     {names.map((n, i) => (
-                      <option value={i} key={i}>
+                      <option disabled={free(live,i,chosen.id)===null} value={i} key={i}>
                         {n}
                       </option>
                     ))}
@@ -430,11 +428,11 @@ function App() {
                 <label>
                   Channel
                   <select
-                    value={chosen.ch}
+                    disabled={!chosen.ch} value={chosen.ch}
                     onChange={(e) => update(chosen, { ch: +e.target.value })}
                   >
-                    {Array.from({ length: 32 }, (_, i) => (
-                      <option key={i}>{i + 1}</option>
+                    {!chosen.ch?<option value={0}>—</option>:Array.from({ length: bus(chosen.kind)==="Out"?16:32 }, (_, i) => (
+                      <option value={i+1} key={i}>{i + 1}</option>
                     ))}
                   </select>
                 </label>
