@@ -23,7 +23,7 @@ export function app(path: string) {
   return createServer(async (req, res) => {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "no-referrer");
-    const url = req.url || "/";
+    const url = (req.url || "/").split("?")[0];
     if (assets.has(url)) {
       res.setHeader(
         "Content-Type",
@@ -95,3 +95,4 @@ function requireAssets() {
 }
 if (import.meta.main)
   app("stage.db").listen(Number(process.env.PORT || 3000), "127.0.0.1");
+

@@ -1,3 +1,5 @@
+import { Rider } from "./Rider.tsx";
+import "./production.css";
 import { commit, versions } from "./versions.ts";
 const actor = crypto.randomUUID().replaceAll("-", "");
 import { free, bus, label } from "./patch.ts";
@@ -26,15 +28,47 @@ const guest = room.startsWith("i");
 const endpoint = ["127.0.0.1", "localhost"].includes(location.hostname)
   ? "./sync"
   : "./api/sync";
-const key = "stage-v1-" + room;
+const query = new URLSearchParams(location.search).get("project") || "";
+const project = !room && /^[a-f0-9-]{36}$/.test(query) ? query : "";
+const key = "stage-v1-" + (room || project);
+const projects: Record<string, string> = JSON.parse(
+  localStorage.getItem("stage-projects") || "{}",
+);
+function createProject(items: Item[], title: string) {
+  const uuid = crypto.randomUUID();
+  const stash = "stage-v1-" + uuid;
+  localStorage.setItem(stash, JSON.stringify(items));
+  localStorage.setItem(stash + "title", title);
+  localStorage.setItem(
+    "stage-projects",
+    JSON.stringify({ ...projects, [uuid]: title }),
+  );
+  location.assign(location.pathname + "?project=" + uuid);
+}
 const channel = new BroadcastChannel(key);
+const drafts = new Map<string, Item>();
+function persistDraft(item: Item, name: string) {
+  if (name.trim() && name.trim() !== item.name)
+    drafts.set(item.id, { ...item, name: name.trim() });
+  else drafts.delete(item.id);
+}
 let data: Item[] =
   JSON.parse(localStorage.getItem(key) || "null") ?? (guest ? [] : sample);
 let warning = "";
 let paused = false;
 let redraw = () => {};
 function save(next: Item[], broadcast = false) {
-  const merged = merge(data, next);
+  const stored = JSON.parse(localStorage.getItem(key) || "[]");
+  const merged = merge(data, next, ...(paused ? [] : [stored]));
+  for (const [id, draft] of drafts) {
+    const before = data.find((a) => a.id === id);
+    const after = merged.find((a) => a.id === id);
+    if (before && JSON.stringify(before) !== JSON.stringify(after)) {
+      checkpoint(draft);
+      drafts.delete(id);
+      warning = "Remote change during rename. Your draft is in History.";
+    }
+  }
   data = merged;
   try {
     localStorage.setItem(key, JSON.stringify(data));
@@ -110,6 +144,8 @@ function App() {
   const [title, rename] = useState(
     localStorage.getItem(key + "title") || "Midnight Session",
   );
+  const [projectsOpen, toggleProjects] = useState(false);
+  const [notes, setNotes] = useState(localStorage.getItem(key + "notes") || "");
   const [scale, zoom] = useState(1);
   const live = data.filter((a) => !a.deleted);
   const bad = conflicts(data);
@@ -276,6 +312,13 @@ function App() {
             onChange={(e) => {
               rename(e.target.value);
               localStorage.setItem(key + "title", e.target.value);
+              if (project) {
+                projects[project] = e.target.value;
+                localStorage.setItem(
+                  "stage-projects",
+                  JSON.stringify(projects),
+                );
+              }
             }}
           />
           <button
@@ -289,6 +332,9 @@ function App() {
         </div>
 
         <nav>
+          <button onClick={() => toggleProjects(!projectsOpen)}>
+            Projects & rider
+          </button>
           <button onClick={() => show(!library)}>
             <LayoutGrid /> Equipment
           </button>
@@ -301,6 +347,54 @@ function App() {
             {live.filter((a) => bus(a.kind) === "Out").length} / 16 outputs
           </span>
         </nav>
+        {projectsOpen && (
+          <aside>
+            <button onClick={() => createProject([], "New production")}>
+              Blank stage
+            </button>
+            <button onClick={() => createProject(sample, "Six-piece band")}>
+              Band template
+            </button>
+            <button
+              onClick={() => createProject(sample.slice(0, 2), "Acoustic duo")}
+            >
+              Duo template
+            </button>
+            <button
+              onClick={() =>
+                createProject(
+                  live.map((a) => ({
+                    ...a,
+                    rev: 0,
+                    clock: undefined,
+                    alternatives: undefined,
+                  })),
+                  title + " copy",
+                )
+              }
+              disabled={!!forks.length}
+            >
+              Duplicate locally
+            </button>
+            <a href={location.pathname}>Default workspace</a>
+            {Object.entries(projects).map(([k, v]) => (
+              <a key={k} href={"?project=" + k}>
+                {v}
+              </a>
+            ))}
+            <textarea
+              aria-label="Local production notes"
+              placeholder="Venue, date, crew contacts, power, phantom power, stage dimensions and changeover notes (local)"
+              rows={4}
+              maxLength={4000}
+              value={notes}
+              onChange={(e) => {
+                setNotes(e.target.value);
+                localStorage.setItem(key + "notes", e.target.value);
+              }}
+            />
+          </aside>
+        )}
         {forks.map((item) => (
           <aside key={item.id} role="alert">
             Concurrent edits · Choose one version before printing
@@ -312,6 +406,12 @@ function App() {
             ))}
           </aside>
         ))}
+        {data.length >= 256 && (
+          <p role="status">
+            Room record limit reached. Duplicate locally in Projects to archive
+            deleted records.
+          </p>
+        )}
         {warning && (
           <p>
             {warning}
@@ -333,10 +433,7 @@ function App() {
               <button
                 key={i}
                 onClick={() => {
-                  update(
-                    data.find((b) => b.id === a.id)!,
-                    { ...a },
-                  );
+                  update(data.find((b) => b.id === a.id) ?? a, { ...a });
                   select(a.id);
                   review(false);
                 }}
@@ -472,7 +569,7 @@ function App() {
               </button>
             ))}
             {chosen && !chosen.alternatives && (
-              <article key={chosen.id + chosen.name}>
+              <article key={chosen.id}>
                 <label>
                   Equipment
                   <select
@@ -504,7 +601,13 @@ function App() {
                   <input
                     maxLength={40}
                     defaultValue={chosen.name}
+                    onChange={(e) => persistDraft(chosen, e.target.value)}
+                    key={chosen.name}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") e.currentTarget.blur();
+                    }}
                     onBlur={(e) => {
+                      drafts.delete(chosen.id);
                       const name = e.target.value.trim() || "Untitled";
                       if (name !== chosen.name) update(chosen, { name });
                       e.target.value = name;
@@ -542,6 +645,12 @@ function App() {
             )}
           </section>
         </div>
+        <Rider
+          title={title}
+          notes={notes}
+          items={live}
+          blocked={!!bad.length || !!forks.length}
+        />
       </main>
     </>
   );

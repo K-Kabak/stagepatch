@@ -1,0 +1,86 @@
+.rider {
+  display: none;
+}
+textarea {
+  width: 100%;
+  background: #12161a;
+  color: white;
+  font: inherit;
+  padding: 12px;
+  border: 1px solid #49515a;
+  border-radius: 6px;
+}
+nav button:focus-visible,
+button:focus-visible {
+  outline: 3px solid #9af4df;
+  outline-offset: 2px;
+}
+aside input {
+  max-width: 100%;
+}
+@page {
+  size: A4 portrait;
+  margin: 14mm;
+}
+@media print {
+  header,
+  aside,
+  nav,
+  article,
+  .layout section:last-child,
+  .primary,
+  main > p,
+  .bar div {
+    display: none !important;
+  }
+  main {
+    width: 100%;
+    margin: 0;
+  }
+  .stage {
+    height: 160mm !important;
+    break-inside: avoid;
+  }
+  .rider {
+    display: block;
+    break-before: page;
+    font: 10pt Arial;
+    color: black;
+    overflow-wrap: anywhere;
+  }
+  .rider table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+  }
+  .rider td,
+  .rider th {
+    padding: 5pt;
+    border-bottom: 1px solid #888;
+    text-align: left;
+  }
+  .rider h2 {
+    break-after: avoid;
+    font-size: 13pt;
+    margin-top: 18pt;
+  }
+  .rider tr {
+    break-inside: avoid;
+  }
+  .rider p {
+    padding: 0;
+  }
+}
+aside a {
+  color: #93efcf;
+  padding: 8px;
+}
+article select {
+  min-width: 0;
+}
+.row span {
+  overflow-wrap: anywhere;
+}
+.stage .pin {
+  touch-action: none;
+}
