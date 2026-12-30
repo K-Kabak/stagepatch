@@ -2,7 +2,7 @@
 
 Arrange a live stage and check a 32-channel input list before soundcheck.
 
-[Open the local-first demo](https://k-kabak.github.io/stagepatch/) · [Delivery notes](PLAN.md)
+[Open StagePatch](https://stagepatch-one.vercel.app/) · [Delivery notes](PLAN.md)
 
 ![StagePatch editor running in Chromium](desktop.png)
 
@@ -10,7 +10,7 @@ Arrange a live stage and check a 32-channel input list before soundcheck.
 
 Select Lead vocal and change its channel to 2. Both sources stay visible. Assign a free channel to restore printing. Drag sources or use arrow keys on a focused marker. Use your browser's Print to PDF for a handoff.
 
-The Pages build stores data in this browser. Open another tab on the same origin for live updates. Pause stops messages but tabs still share local storage. Load once online before offline use. The show title is local.
+The default workspace stores data in this browser. Choose Create room and then Invite for cross-device editing. Open another tab on the same origin for live updates. Pause stops messages but tabs still share local storage. Load once online before offline use. The show title is local.
 
 ## Run with room sync
 
@@ -36,4 +36,5 @@ Each source has a stable ID and logical revision. Replicas keep the highest revi
 
 The loopback server hashes bearer capabilities into SQLite keys. Every link holder can edit. No account recovery or revocation. Keep rooms private. Public hosting requires HTTPS, provisioning controls, rate limits and retention policies. The 256-record room cap includes deleted sources. Clearing site data removes local work.
 
-The first server start creates the strict rooms table. Back up stage.db with the process stopped. CI builds the static bundle and exercises model and HTTP tests before publishing main.
+The first server start creates the strict rooms table. Back up stage.db with the process stopped. GitHub Actions checks the build and HTTP tests. Vercel serves the UI and api/sync.ts independently. Production uses Supabase PostgreSQL with row-level security and a restricted RPC. Apply migration.sql once to an empty project and configure DB_PUBLIC_KEY with its publishable key. Update the project hostname in api/sync.ts for another deployment. Each request reads the current version and retries stale writes. A later poll retries outstanding edits. Free projects may pause during inactivity. Run node rooms.mjs https://stagepatch-one.vercel.app/ to test collaboration across independent contexts.
+

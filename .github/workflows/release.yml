@@ -1,4 +1,4 @@
-name: Verify and publish
+name: Verify
 on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
@@ -13,16 +13,9 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm test
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: dist
-  deploy:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: verify
-    runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
-    environment: github-pages
-    steps:
-      - uses: actions/deploy-pages@v4
+      - run: npx playwright install --with-deps chromium
+      - run: |
+          npm start &
+          curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:3000/
+          node verify.mjs
+          node rooms.mjs http://127.0.0.1:3000/
